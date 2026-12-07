@@ -1,0 +1,2048 @@
+{
+  "info": {
+    "_postman_id": "2c139c65-f2c6-49b6-aaf7-39ddcd0cb0d9",
+    "name": "Proyecto_API_v1",
+    "description": "Suite de auditoría de la API Kiko (Laravel 11 + JWT).\n\n1. Importe también `Entorno.postman_environment.json` y selecciónelo.\n2. Ejecute la carpeta **01 - Pública** (el login guarda `{{token}}`).\n3. Ejecute la carpeta **02 - Privada** (hereda `Authorization: Bearer {{token}}`).\n\nRequiere la base de datos recién sembrada (`php artisan migrate:fresh --seed`). Cubre 200, 201, 401 (sin token / manipulado / tras logout), 403, 404, 409 y 422.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 - Pública (sin token)",
+      "item": [
+        {
+          "name": "Register - 201 Created (cliente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombres\": \"Usuario\",\n  \"apellidos\": \"Postman\",\n  \"email\": \"postman_{{$timestamp}}@kiko.com\",\n  \"password\": \"Clave1234\",\n  \"telefono\": \"987654321\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Código HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const j = pm.response.json();",
+                  "pm.test('Devuelve access_token, token_type y expires_in', () => { pm.expect(j).to.have.property('access_token'); pm.expect(j.token_type).to.eql('bearer'); pm.expect(j.expires_in).to.be.a('number'); });",
+                  "pm.test('Rol asignado por el servidor: cliente', () => pm.expect(j.usuario.rol.slug).to.eql('cliente'));",
+                  "pm.test('Se creó su perfil de cliente', () => pm.expect(j.usuario.perfil_cliente.nombres).to.eql('Usuario'));",
+                  "pm.test('No expone password', () => pm.expect(JSON.stringify(j)).to.not.include('password'));",
+                  "pm.environment.set('token_registrado', j.access_token);  // token de un CLIENTE: sin permisos de administración"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register - ignora rol_id enviado (anti escalada de privilegios)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombres\": \"Intruso\",\n  \"apellidos\": \"Postman\",\n  \"email\": \"intruso_{{$timestamp}}@kiko.com\",\n  \"password\": \"Clave1234\",\n  \"rol_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Código HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('A pesar de enviar rol_id=1 queda como cliente, NO como administrador', () => pm.expect(pm.response.json().usuario.rol.slug).to.eql('cliente'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register - 422 validación",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombres\": \"\",\n  \"email\": \"esto-no-es-un-correo\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Código HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "pm.test('Detalla errores por campo', () => { const e = pm.response.json().errores; ['nombres','apellidos','email','password'].forEach(c => pm.expect(e).to.have.property(c)); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Admin - 200 OK (guarda {{token}})",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const j = pm.response.json();",
+                  "pm.test('Devuelve access_token, token_type y expires_in', () => { pm.expect(j.access_token).to.be.a('string'); pm.expect(j.token_type).to.eql('bearer'); pm.expect(j.expires_in).to.be.above(0); });",
+                  "pm.environment.set('token', j.access_token);  // lo heredan todas las peticiones de la carpeta 02"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login - 401 credenciales incorrectas",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"clave-equivocada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Código HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "pm.test('estado = error', () => pm.expect(pm.response.json().estado).to.eql('error'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login - 422 sin datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Código HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "auth": {
+        "type": "noauth"
+      },
+      "description": "Zona pública: no exige token Bearer."
+    },
+    {
+      "name": "02 - Privada (Bearer {{token}} heredado)",
+      "item": [
+        {
+          "name": "Sesión",
+          "item": [
+            {
+              "name": "Me - 200 perfil del token",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/auth/me",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "me"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                      "const u = pm.response.json().usuario;",
+                      "pm.test('Perfil con rol, permisos y ficha de empleado', () => { pm.expect(u.email).to.eql(pm.environment.get('admin_email')); pm.expect(u.rol.permisos).to.be.an('array').that.is.not.empty; pm.expect(u.perfil_empleado.codigo_empleado).to.eql('EMP-001'); });",
+                      "pm.test('API Resource: sin password ni columnas internas', () => { const s = JSON.stringify(u); pm.expect(s).to.not.include('password'); pm.expect(s).to.not.include('updated_at'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Me - 401 sin token",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/auth/me",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "me"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 401', () => pm.response.to.have.status(401));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                      "pm.test('JSON estandarizado', () => pm.expect(pm.response.json().estado).to.eql('error'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Me - 401 token manipulado",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/auth/me",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "me"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_invalido}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('token_invalido', pm.environment.get('token') + 'XX');"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 401', () => pm.response.to.have.status(401));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Roles",
+          "item": [
+            {
+              "name": "Roles index - 200 (catálogo)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                      "pm.test('Colección en datos[]', () => pm.expect(pm.response.json().datos).to.be.an('array').that.is.not.empty);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles index - 200 con search y limit",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles?search=moz&limit=5",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "moz"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "5"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Solo coincide mozo', () => pm.expect(pm.response.json().datos[0].slug).to.eql('mozo'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles show - 200",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles/1",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles",
+                    "1"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Es el Administrador', () => pm.expect(pm.response.json().datos.slug).to.eql('administrador'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles show - 404 ID inexistente",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles/999999",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles",
+                    "999999"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 404', () => pm.response.to.have.status(404));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles store - 201 Created",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Rol Postman {{$timestamp}}\",\n  \"descripcion\": \"Rol creado desde Postman\",\n  \"permisos\": [\n    1\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 201', () => pm.response.to.have.status(201));",
+                      "const d = pm.response.json().datos;",
+                      "pm.test('Slug generado automáticamente y permiso asignado', () => { pm.expect(d.slug).to.include('rol-postman'); pm.expect(d.permisos).to.have.lengthOf(1); });",
+                      "pm.environment.set('rol_id', d.id); pm.environment.set('rol_nombre', d.nombre); pm.environment.set('rol_slug', d.slug);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles store - 422 identificador duplicado",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Otro Mozo\",\n  \"slug\": \"mozo\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 422', () => pm.response.to.have.status(422));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles store - 403 sin permiso (token de cliente)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"No debería crearse\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_registrado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 403', () => pm.response.to.have.status(403));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles update - 200 (reenvía su mismo slug: unique ignora su ID)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles/{{rol_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles",
+                    "{{rol_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"{{rol_nombre}}\",\n  \"slug\": \"{{rol_slug}}\",\n  \"permisos\": [\n    1,\n    2\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Permisos reemplazados', () => pm.expect(pm.response.json().datos.permisos).to.have.lengthOf(2));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles update - 422 slug de OTRO rol",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles/{{rol_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles",
+                    "{{rol_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"X\",\n  \"slug\": \"administrador\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 422', () => pm.response.to.have.status(422));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles update - 404 ID inexistente",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles/999999",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles",
+                    "999999"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"X\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 404', () => pm.response.to.have.status(404));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles destroy - 409 rol en uso",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles/1",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles",
+                    "1"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 409', () => pm.response.to.have.status(409));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles destroy - 200 OK",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles/{{rol_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles",
+                    "{{rol_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Roles destroy - 404 (ya eliminado)",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/roles/{{rol_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "roles",
+                    "{{rol_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 404', () => pm.response.to.have.status(404));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Permisos",
+          "item": [
+            {
+              "name": "Permisos index - 200",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/permisos",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "permisos"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                      "pm.test('10 permisos', () => pm.expect(pm.response.json().total).to.eql(10));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Permisos index - 403 sin permiso (token de cliente)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/permisos",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "permisos"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_registrado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 403', () => pm.response.to.have.status(403));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Empleados (recurso principal)",
+          "item": [
+            {
+              "name": "Empleados index - 200",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                      "const j = pm.response.json();",
+                      "pm.test('datos[] con id, codigo_empleado y nombre_completo', () => { pm.expect(j.datos[0]).to.have.property('id'); pm.expect(j.datos[0]).to.have.property('codigo_empleado'); pm.expect(j.datos[0]).to.have.property('nombre_completo'); });",
+                      "pm.test('Nunca expone password ni deleted_at', () => { const s = JSON.stringify(j); pm.expect(s).to.not.include('password'); pm.expect(s).to.not.include('deleted_at'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados index - 200 con search, estado y limit",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados?search=Juan&estado=activo&limit=5",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "Juan"
+                    },
+                    {
+                      "key": "estado",
+                      "value": "activo"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "5"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados show - 200",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/1",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "1"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Es Juan Mendoza', () => pm.expect(pm.response.json().datos.nombres).to.eql('Juan'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados show - 404 ID inexistente",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/999999",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "999999"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 404', () => pm.response.to.have.status(404));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados store - 201 Created (admin asigna rol_id)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codigo_empleado\": \"EMP-{{$timestamp}}\",\n  \"tipo_documento\": \"DNI\",\n  \"numero_documento\": \"{{$timestamp}}\",\n  \"nombres\": \"Empleado\",\n  \"apellidos\": \"Postman\",\n  \"telefono\": \"987000999\",\n  \"cargo\": \"Cocinero\",\n  \"fecha_contratacion\": \"2026-12-01\",\n  \"email\": \"emp_{{$timestamp}}@kiko.com\",\n  \"password\": \"Clave1234\",\n  \"rol_id\": 4\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 201', () => pm.response.to.have.status(201));",
+                      "const d = pm.response.json().datos;",
+                      "pm.test('Rol dinámico: cocina', () => pm.expect(d.cuenta_usuario.rol.slug).to.eql('cocina'));",
+                      "pm.environment.set('empleado_id', d.id); pm.environment.set('empleado_email', d.cuenta_usuario.email);",
+                      "pm.environment.set('empleado_codigo', d.codigo_empleado); pm.environment.set('empleado_documento', d.numero_documento);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados store - 422 validación",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"mal\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 422', () => pm.response.to.have.status(422));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados store - 422 código y correo duplicados",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codigo_empleado\": \"EMP-001\",\n  \"tipo_documento\": \"DNI\",\n  \"numero_documento\": \"{{$timestamp}}\",\n  \"nombres\": \"Empleado\",\n  \"apellidos\": \"Postman\",\n  \"telefono\": \"987000999\",\n  \"cargo\": \"Cocinero\",\n  \"fecha_contratacion\": \"2026-12-01\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"Clave1234\",\n  \"rol_id\": 4\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 422', () => pm.response.to.have.status(422));",
+                      "pm.test('Duplicados detectados', () => { const e = pm.response.json().errores; pm.expect(e).to.have.property('codigo_empleado'); pm.expect(e).to.have.property('email'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados store - 403 sin permiso (token de cliente)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codigo_empleado\": \"EMP-{{$timestamp}}\",\n  \"tipo_documento\": \"DNI\",\n  \"numero_documento\": \"{{$timestamp}}\",\n  \"nombres\": \"Empleado\",\n  \"apellidos\": \"Postman\",\n  \"telefono\": \"987000999\",\n  \"cargo\": \"Cocinero\",\n  \"fecha_contratacion\": \"2026-12-01\",\n  \"email\": \"emp_{{$timestamp}}@kiko.com\",\n  \"password\": \"Clave1234\",\n  \"rol_id\": 4\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_registrado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 403', () => pm.response.to.have.status(403));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados store - 401 sin token",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codigo_empleado\": \"EMP-{{$timestamp}}\",\n  \"tipo_documento\": \"DNI\",\n  \"numero_documento\": \"{{$timestamp}}\",\n  \"nombres\": \"Empleado\",\n  \"apellidos\": \"Postman\",\n  \"telefono\": \"987000999\",\n  \"cargo\": \"Cocinero\",\n  \"fecha_contratacion\": \"2026-12-01\",\n  \"email\": \"emp_{{$timestamp}}@kiko.com\",\n  \"password\": \"Clave1234\",\n  \"rol_id\": 4\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 401', () => pm.response.to.have.status(401));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados index - 403 sin permiso empleados.ver (token de cliente)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_registrado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 403', () => pm.response.to.have.status(403));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados update PUT - 200 (mismos código, documento y correo: unique ignora su ID)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/{{empleado_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "{{empleado_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codigo_empleado\": \"{{empleado_codigo}}\",\n  \"tipo_documento\": \"DNI\",\n  \"numero_documento\": \"{{empleado_documento}}\",\n  \"nombres\": \"Empleado\",\n  \"apellidos\": \"Postman Editado\",\n  \"cargo\": \"Cajero\",\n  \"email\": \"{{empleado_email}}\",\n  \"rol_id\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Rol cambiado a cajero sin pedir nueva clave', () => pm.expect(pm.response.json().datos.cuenta_usuario.rol.slug).to.eql('cajero'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados update PATCH - 200 (parcial + nueva clave)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/{{empleado_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "{{empleado_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"password\": \"NuevaClave99\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados update PATCH - 200 (estado suspendido desactiva la cuenta)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/{{empleado_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "{{empleado_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"estado\": \"suspendido\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "const d = pm.response.json().datos;",
+                      "pm.test('Empleado suspendido y cuenta inactiva', () => { pm.expect(d.estado).to.eql('suspendido'); pm.expect(d.cuenta_usuario.activo).to.eql(false); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados update - 422 documento de otro empleado",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/{{empleado_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "{{empleado_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"numero_documento\": \"40111111\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 422', () => pm.response.to.have.status(422));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados update - 404 ID inexistente",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/999999",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "999999"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombres\": \"X\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 404', () => pm.response.to.have.status(404));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados destroy - 200 OK (baja lógica)",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/{{empleado_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "{{empleado_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados destroy - 404 (ya dado de baja)",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados/{{empleado_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados",
+                    "{{empleado_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 404', () => pm.response.to.have.status(404));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Cierre de sesión",
+          "item": [
+            {
+              "name": "Logout - 200 (revoca el token en Blacklist)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/auth/logout",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "logout"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Mensaje de revocación', () => pm.expect(pm.response.json().mensaje).to.include('revocado'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Me - 401 tras logout (mismo token ya revocado)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/auth/me",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "me"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 401', () => pm.response.to.have.status(401));",
+                      "pm.test('Respuesta en JSON puro', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                      "pm.test('El token revocado ya no sirve', () => pm.expect(pm.response.json().estado).to.eql('error'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Empleados index - 401 tras logout",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/empleados",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "empleados"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Código HTTP 401', () => pm.response.to.have.status(401));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "description": "Ejecutar AL FINAL. Después de esto hay que volver a ejecutar 'Login Admin' para obtener un token nuevo."
+        }
+      ],
+      "description": "Hereda la autorización Bearer {{token}} definida a nivel de colección (auth:api)."
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8001/api/v1"
+    }
+  ]
+}

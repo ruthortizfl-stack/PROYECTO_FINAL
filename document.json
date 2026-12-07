@@ -1,0 +1,1967 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Kiko API",
+    "version": "1.0.0",
+    "description": "API RESTful del restaurante **Kiko**: seguridad con **JWT**, roles y permisos, auto-registro de clientes y CRUD de empleados.\n\n**Cómo probar los endpoints protegidos**\n1. Ejecute `POST /api/v1/auth/login` con `{\"email\":\"admin@kiko.com\",\"password\":\"Admin123\"}`.\n2. Copie el valor de `access_token`.\n3. Pulse **Authorize** (arriba a la derecha), pegue el token (sin escribir \"Bearer\") y confirme.\n4. Ya puede ejecutar los endpoints con candado.\n\nTodas las respuestas son JSON. Errores estándar: `401` sin token / token inválido o revocado, `403` sin permiso, `404` ID inexistente, `409` conflicto, `422` validación, `500` error interno."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8001/api"
+    }
+  ],
+  "security": [
+    {
+      "http": []
+    }
+  ],
+  "paths": {
+    "/v1/auth/register": {
+      "post": {
+        "operationId": "auth.register",
+        "description": "Crea el Cliente y su cuenta de acceso en una sola transacción atómica y devuelve un token JWT.\nCualquier `rol_id` enviado en el cuerpo se ignora: el rol `cliente` lo fija el servidor.\n\nRuta: POST /api/v1/auth/register",
+        "summary": "Auto-registro público",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombres": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "apellidos": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 150
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8
+                  },
+                  "telefono": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20
+                  },
+                  "tipo_documento": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "DNI",
+                      "CE",
+                      "RUC",
+                      "PASAPORTE",
+                      null
+                    ]
+                  },
+                  "numero_documento": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20
+                  }
+                },
+                "required": [
+                  "nombres",
+                  "apellidos",
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Cliente registrado y autenticado satisfactoriamente."
+                    },
+                    "access_token": {
+                      "type": "string"
+                    },
+                    "token_type": {
+                      "type": "string",
+                      "const": "bearer"
+                    },
+                    "expires_in": {
+                      "type": "integer"
+                    },
+                    "usuario": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/UsuarioResource"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "rol",
+                            "perfil_empleado",
+                            "perfil_cliente"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "access_token",
+                    "token_type",
+                    "expires_in",
+                    "usuario"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Fallo crítico al ejecutar la transacción de registro."
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "operationId": "auth.login",
+        "description": "Único para cualquier cuenta activa (personal o cliente). Solo entran cuentas con `es_activo = 1`\ny con rol activo. Cada intento (también con correos inexistentes) queda en `login_histories`.\n\nRuta: POST /api/v1/auth/login",
+        "summary": "Inicio de sesión",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Inicio de sesión correcto."
+                    },
+                    "access_token": {
+                      "type": "boolean"
+                    },
+                    "token_type": {
+                      "type": "string",
+                      "const": "bearer"
+                    },
+                    "expires_in": {
+                      "type": "integer"
+                    },
+                    "usuario": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/UsuarioResource"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "rol",
+                            "perfil_empleado",
+                            "perfil_cliente"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "access_token",
+                    "token_type",
+                    "expires_in",
+                    "usuario"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Correo, contraseña incorrectos o usuario inactivo."
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationException"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/auth/me": {
+      "get": {
+        "operationId": "auth.me",
+        "description": "Devuelve la cuenta con su rol (y permisos) y su perfil de empleado o de cliente.\n\nRuta: GET /api/v1/auth/me (Protegida por middleware auth:api)",
+        "summary": "Perfil del usuario autenticado",
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "usuario": {
+                      "$ref": "#/components/schemas/UsuarioResource"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "usuario"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          }
+        }
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "auth.logout",
+        "description": "Revoca el token actual enviándolo a la lista negra (blacklist): deja de ser válido de inmediato.\n\nRuta: POST /api/v1/auth/logout (Protegida por middleware auth:api)",
+        "summary": "Cerrar sesión",
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Sesión cerrada correctamente. El token ha sido revocado."
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          }
+        }
+      }
+    },
+    "/v1/empleados": {
+      "get": {
+        "operationId": "empleado.index",
+        "description": "Requiere `empleados.ver`. Admite `search` (código, nombres, apellidos, documento o correo),\n`estado` (activo, inactivo, suspendido) y `limit` (1-100, por defecto 20).\n\nEndpoint: GET /api/v1/empleados",
+        "summary": "Listar empleados",
+        "tags": [
+          "Empleado"
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "datos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EmpleadoResource"
+                      }
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "total",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          }
+        }
+      },
+      "post": {
+        "operationId": "empleado.store",
+        "description": "Requiere `empleados.gestionar`. A diferencia del auto-registro, aquí el administrador autenticado\nSÍ asigna dinámicamente el `rol_id`. Crea `empleados` + `users` en una transacción atómica.\n\nEndpoint: POST /api/v1/empleados",
+        "summary": "Registrar un empleado con su cuenta",
+        "tags": [
+          "Empleado"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codigo_empleado": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "tipo_documento": {
+                    "type": "string",
+                    "enum": [
+                      "DNI",
+                      "CE",
+                      "PASAPORTE"
+                    ]
+                  },
+                  "numero_documento": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "nombres": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "apellidos": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "telefono": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20
+                  },
+                  "direccion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "cargo": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "fecha_contratacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 150
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8
+                  },
+                  "rol_id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "codigo_empleado",
+                  "tipo_documento",
+                  "numero_documento",
+                  "nombres",
+                  "apellidos",
+                  "cargo",
+                  "email",
+                  "password",
+                  "rol_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Empleado registrado satisfactoriamente."
+                    },
+                    "datos": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/EmpleadoResource"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "cuenta_usuario"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Fallo crítico al ejecutar la transacción de registro."
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/empleados/{id}": {
+      "get": {
+        "operationId": "empleado.show",
+        "description": "Requiere `empleados.ver`. Responde 404 si el `id` no existe o fue dado de baja.\n\nEndpoint: GET /api/v1/empleados/{id}",
+        "summary": "Ver un empleado",
+        "tags": [
+          "Empleado"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Empleado localizado correctamente."
+                    },
+                    "datos": {
+                      "$ref": "#/components/schemas/EmpleadoResource"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "empleado.update_13",
+        "description": "Requiere `empleados.gestionar`. `PUT` exige los campos completos; `PATCH` acepta parciales.\nLas reglas `unique` ignoran el propio registro. `password` solo se re-encripta si se envía.\nEl `estado` laboral gobierna la cuenta: solo `activo` permite iniciar sesión.\nSi el empleado aún no tiene cuenta y se envían datos de cuenta, se crea (email, password y rol_id obligatorios).\n\nEndpoint: PUT/PATCH /api/v1/empleados/{id}",
+        "summary": "Actualizar un empleado",
+        "tags": [
+          "Empleado"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codigo_empleado": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "tipo_documento": {
+                    "type": "string",
+                    "enum": [
+                      "DNI",
+                      "CE",
+                      "PASAPORTE"
+                    ]
+                  },
+                  "numero_documento": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "nombres": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "apellidos": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "telefono": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20
+                  },
+                  "direccion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "cargo": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "fecha_contratacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "estado": {
+                    "type": "string",
+                    "enum": [
+                      "activo",
+                      "inactivo",
+                      "suspendido"
+                    ]
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 150
+                  },
+                  "password": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 8
+                  },
+                  "rol_id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "codigo_empleado",
+                  "tipo_documento",
+                  "numero_documento",
+                  "nombres",
+                  "apellidos",
+                  "cargo",
+                  "email",
+                  "rol_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Información del empleado actualizada satisfactoriamente."
+                    },
+                    "datos": {
+                      "$ref": "#/components/schemas/EmpleadoResource"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Error al actualizar el registro transaccional."
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "empleado.update_14",
+        "description": "Requiere `empleados.gestionar`. `PUT` exige los campos completos; `PATCH` acepta parciales.\nLas reglas `unique` ignoran el propio registro. `password` solo se re-encripta si se envía.\nEl `estado` laboral gobierna la cuenta: solo `activo` permite iniciar sesión.\nSi el empleado aún no tiene cuenta y se envían datos de cuenta, se crea (email, password y rol_id obligatorios).\n\nEndpoint: PUT/PATCH /api/v1/empleados/{id}",
+        "summary": "Actualizar un empleado",
+        "tags": [
+          "Empleado"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codigo_empleado": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "tipo_documento": {
+                    "type": "string",
+                    "enum": [
+                      "DNI",
+                      "CE",
+                      "PASAPORTE"
+                    ]
+                  },
+                  "numero_documento": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "nombres": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "apellidos": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "telefono": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20
+                  },
+                  "direccion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "cargo": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "fecha_contratacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "estado": {
+                    "type": "string",
+                    "enum": [
+                      "activo",
+                      "inactivo",
+                      "suspendido"
+                    ]
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 150
+                  },
+                  "password": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 8
+                  },
+                  "rol_id": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Información del empleado actualizada satisfactoriamente."
+                    },
+                    "datos": {
+                      "$ref": "#/components/schemas/EmpleadoResource"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationException"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Error al actualizar el registro transaccional."
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "empleado.destroy",
+        "description": "Requiere `empleados.gestionar`. 404 si no existe; 409 si intenta darse de baja a sí mismo.\nNo se borra físicamente (conserva el historial de pedidos y pagos): el empleado queda con\n`deleted_at`, estado `inactivo` y su cuenta desactivada.\n\nEndpoint: DELETE /api/v1/empleados/{id}",
+        "summary": "Dar de baja un empleado (eliminación lógica)",
+        "tags": [
+          "Empleado"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "No puede darse de baja a sí mismo mientras está autenticado."
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "No fue posible completar la baja del empleado."
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/permisos": {
+      "get": {
+        "operationId": "permiso.index",
+        "description": "Requiere `roles.gestionar`. Útil para saber qué `id` se pueden asignar al crear o editar un rol.\n\nEndpoint: GET /api/v1/permisos",
+        "summary": "Catálogo de permisos",
+        "tags": [
+          "Permiso"
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "datos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PermisoResource"
+                      }
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "total",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          }
+        }
+      }
+    },
+    "/v1/roles": {
+      "get": {
+        "operationId": "rol.index",
+        "description": "Admite `search` (por nombre, slug o ID) y `limit` (1-100, por defecto 20). Cada rol incluye sus permisos.\n\nEndpoint: GET /api/v1/roles",
+        "summary": "Listar roles (catálogo)",
+        "tags": [
+          "Rol"
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "datos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RolResource"
+                      }
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "total",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          }
+        }
+      },
+      "post": {
+        "operationId": "rol.store",
+        "description": "Requiere el permiso `roles.gestionar`. Si no se envía `slug`, se genera a partir del nombre.\nOpcionalmente asigna permisos con `permisos` (lista de ID de permiso).\n\nEndpoint: POST /api/v1/roles",
+        "summary": "Crear un rol",
+        "tags": [
+          "Rol"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "descripcion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "es_activo": {
+                    "type": "boolean"
+                  },
+                  "permisos": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "nombre",
+                  "slug"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Rol registrado satisfactoriamente."
+                    },
+                    "datos": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/RolResource"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "permisos"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationException"
+          }
+        }
+      }
+    },
+    "/v1/roles/{id}": {
+      "get": {
+        "operationId": "rol.show",
+        "description": "Responde 404 si el `id` no existe.\n\nEndpoint: GET /api/v1/roles/{id}",
+        "summary": "Ver un rol",
+        "tags": [
+          "Rol"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Rol localizado correctamente."
+                    },
+                    "datos": {
+                      "$ref": "#/components/schemas/RolResource"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "rol.update",
+        "description": "Requiere `roles.gestionar`. La regla `unique` ignora el propio ID, de modo que se puede reenviar\nel mismo nombre/slug sin error. Si se envía `permisos`, reemplaza el conjunto actual.\n\nEndpoint: PUT /api/v1/roles/{id}",
+        "summary": "Actualizar un rol",
+        "tags": [
+          "Rol"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "descripcion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "es_activo": {
+                    "type": "boolean"
+                  },
+                  "permisos": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "nombre"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "const": "Rol actualizado satisfactoriamente."
+                    },
+                    "datos": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/RolResource"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "permisos"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationException"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "rol.destroy",
+        "description": "Requiere `roles.gestionar`. 404 si no existe; 409 si todavía hay cuentas que usan ese rol\no si es el rol `cliente` que utiliza el auto-registro.\n\nEndpoint: DELETE /api/v1/roles/{id}",
+        "summary": "Eliminar un rol",
+        "tags": [
+          "Rol"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "exito"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationException"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "const": "error"
+                    },
+                    "mensaje": {
+                      "type": "string"
+                    },
+                    "datos": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje",
+                    "datos"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "http": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "EmpleadoResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "codigo_empleado": {
+            "type": "string"
+          },
+          "tipo_documento": {
+            "type": "string"
+          },
+          "numero_documento": {
+            "type": "string"
+          },
+          "nombres": {
+            "type": "string"
+          },
+          "apellidos": {
+            "type": "string"
+          },
+          "nombre_completo": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direccion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cargo": {
+            "type": "string"
+          },
+          "fecha_contratacion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string"
+          },
+          "cuenta_usuario": {
+            "anyOf": [
+              {
+                "description": "Cuenta de acceso (null si el empleado aún no tiene cuenta)",
+                "$ref": "#/components/schemas/UsuarioResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "codigo_empleado",
+          "tipo_documento",
+          "numero_documento",
+          "nombres",
+          "apellidos",
+          "nombre_completo",
+          "telefono",
+          "direccion",
+          "cargo",
+          "fecha_contratacion",
+          "estado"
+        ],
+        "title": "EmpleadoResource"
+      },
+      "PermisoResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "slug",
+          "descripcion"
+        ],
+        "title": "PermisoResource"
+      },
+      "RolResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "es_activo": {
+            "type": "boolean"
+          },
+          "permisos": {
+            "type": "array",
+            "description": "Solo los slugs de permiso, y únicamente si la relación fue cargada",
+            "items": {}
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "slug",
+          "descripcion",
+          "es_activo"
+        ],
+        "title": "RolResource"
+      },
+      "UsuarioResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "rol": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RolResource"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "permisos"
+                ]
+              }
+            ]
+          },
+          "perfil_empleado": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "codigo_empleado": {
+                "type": "string"
+              },
+              "cargo": {
+                "type": "string"
+              },
+              "estado": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigo_empleado",
+              "cargo",
+              "estado"
+            ]
+          },
+          "perfil_cliente": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "nombres": {
+                "type": "string"
+              },
+              "apellidos": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "telefono": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "nombres",
+              "apellidos",
+              "telefono"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "email",
+          "activo"
+        ],
+        "title": "UsuarioResource"
+      }
+    },
+    "responses": {
+      "ValidationException": {
+        "description": "Validation error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "description": "Errors overview."
+                },
+                "errors": {
+                  "type": "object",
+                  "description": "A detailed description of each field that failed validation.",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "required": [
+                "message",
+                "errors"
+              ]
+            }
+          }
+        }
+      },
+      "AuthenticationException": {
+        "description": "Unauthenticated",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "description": "Error overview."
+                }
+              },
+              "required": [
+                "message"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

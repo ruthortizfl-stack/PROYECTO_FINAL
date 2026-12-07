@@ -1,0 +1,42 @@
+<?php
+
+return [
+    'array'    => 'El campo :attribute debe ser una lista.',
+    'boolean'  => 'El campo :attribute debe ser verdadero o falso.',
+    'date'     => 'El campo :attribute no es una fecha válida.',
+    'distinct' => 'El campo :attribute tiene un valor duplicado.',
+    'email'    => 'El campo :attribute debe ser un correo electrónico válido.',
+    'exists'   => 'El valor seleccionado en :attribute no es válido.',
+    'integer'  => 'El campo :attribute debe ser un número entero.',
+    'numeric'  => 'El campo :attribute debe ser un número.',
+    'alpha_dash' => 'El campo :attribute solo puede contener letras, números, guiones y guiones bajos.',
+    'in'       => 'El valor seleccionado en :attribute no es válido.',
+    'required_with' => 'El campo :attribute es obligatorio cuando :values está presente.',
+    'required' => 'El campo :attribute es obligatorio.',
+    'string'   => 'El campo :attribute debe ser texto.',
+    'unique'   => 'El valor de :attribute ya está en uso.',
+    'max' => [
+        'numeric' => 'El campo :attribute no debe ser mayor que :max.',
+        'string'  => 'El campo :attribute no debe superar los :max caracteres.',
+        'array'   => 'El campo :attribute no debe tener más de :max elementos.',
+    ],
+    'min' => [
+        'numeric' => 'El campo :attribute debe ser al menos :min.',
+        'string'  => 'El campo :attribute debe tener al menos :min caracteres.',
+        'array'   => 'El campo :attribute debe tener al menos :min elementos.',
+    ],
+    'attributes' => [
+        'nombres'          => 'nombres',
+        'apellidos'        => 'apellidos',
+        'email'            => 'correo (email)',
+        'password'         => 'contraseña (password)',
+        'rol_id'           => 'rol (rol_id)',
+        'nombre'           => 'nombre',
+        'slug'             => 'identificador (slug)',
+        'codigo_empleado'  => 'código de empleado',
+        'tipo_documento'   => 'tipo de documento',
+        'numero_documento' => 'número de documento',
+        'cargo'            => 'cargo',
+        'estado'           => 'estado',
+    ],
+];
